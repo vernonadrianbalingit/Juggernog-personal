@@ -50,8 +50,8 @@ cup_change_t cup_filter_update(cup_filter_t *f, bool valid, float cm) {
       f->far_runs = 0;
     }
   } else { 
-    //No echo. FAIL SAFE: count it as a "no cup" and forget old readings 
-    //so stale near values ddo not keep the cup present
+    //no echo came back. play it safe: count it as no cup and forget the old readings 
+    //so old near values cant keep saying the cup is still there
     f->count = 0;
     f->next = 0;
     f->far_runs++;

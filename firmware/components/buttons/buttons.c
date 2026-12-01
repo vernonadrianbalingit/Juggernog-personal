@@ -17,8 +17,8 @@ static button_t s_buttons[] = {
   {.pin = PIN_BTN_POUR, .evt = EVT_BUTTON_POUR},
 };
 
-//RUns in interruptr context: no logging, no blocking, no decisions
-//It timestamps the press, drops contact bounch, and posts an event. 
+//this runs inside the interrupt, so no logging, no waiting, no deciding anything
+//it just grabs the time of the press, throws out the bounces, and posts an event 
 static void IRAM_ATTR button_isr(void *arg) { 
   button_t *b = (button_t *)arg;
   int64_t now = esp_timer_get_time();

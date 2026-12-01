@@ -2,20 +2,27 @@
 
 [![CI](https://github.com/vernonadrianbalingit/Juggernog-personal/actions/workflows/ci.yml/badge.svg)](https://github.com/vernonadrianbalingit/Juggernog-personal/actions/workflows/ci.yml)
 
-Juggernog is a drink dispenser I'm building that you control over the network.
-The plan is an ESP32 running a pump: tap an NFC card, it sends a request over
-Wi-Fi, and it pours.
+Juggernog is a networked drink dispenser I'm building on an ESP32. Tap an NFC
+tag, put a cup under the spout, and it pours. Every pour is then reported over
+Wi-Fi to a server on my laptop.
 
-Right now I'm building the networking side on my laptop first. The client and
-server talk using Pourtocol, a small binary protocol I wrote on top of UDP in
-C++20. There are no libraries, just POSIX sockets.
+The device and server talk using Pourtocol, a small binary protocol I wrote on
+top of UDP in C++20. There are no networking libraries, just sockets. I built
+the protocol on my laptop first (phases 1-3), and the ESP32 firmware compiles
+those exact same `.cpp` files, so there is only one copy of the wire code.
 
 ## Progress
 
 - [x] Phase 1: UDP echo server/client
 - [x] Phase 2: binary frame format with CRC-32
 - [x] Phase 3: reliability (ACKs, retransmit with exponential backoff, duplicate detection)
-- [ ] Later: move it onto the ESP32 with FreeRTOS and hook up the pump
+- [x] Phase 5: ESP32 firmware on FreeRTOS (ESP-IDF)
+  - [x] M1: first pour (relay, pump task, button trigger)
+  - [x] M2: cup detection with the HC-SR04
+  - [x] M3: cup identity with a PN532 NFC reader
+  - [x] M4: session state machine
+  - [x] M5: Wi-Fi and pour events over Pourtocol, with store and forward
+- [ ] Calibrate pour times and mount everything in the case
 
 ## Why UDP and not TCP?
 
@@ -39,7 +46,7 @@ Everything multi-byte is big-endian.
 
 - **MAGIC**: always `0x50 0x43` ("PC"). Anything else sent to the port gets dropped right away.
 - **VER**: protocol version, currently 1.
-- **TYPE**: PING `0x01`, PONG `0x02`, ACK `0x03`, DISPENSE_REQ `0x10`, DISPENSE_ACK `0x11`, STATUS_REQ `0x20`, STATUS_RES `0x21`.
+- **TYPE**: PING `0x01`, PONG `0x02`, ACK `0x03`, DISPENSE_REQ `0x10`, DISPENSE_ACK `0x11`, STATUS_REQ `0x20`, STATUS_RES `0x21`, POUR_EVENT `0x30`.
 - **SEQUENCE**: matches replies to requests, and the server uses it to spot retransmits.
 - **LEN**: payload length, max 1024.
 - **CRC-32**: same polynomial Ethernet uses, computed over everything before it.
@@ -132,6 +139,117 @@ jitter.
 
 ![client at 100% loss with timing](docs/phase3-client-100-loss-timing.png)
 
+## The device
+
+The firmware runs on an ESP32 (WROOM-32) with ESP-IDF and FreeRTOS. The
+hardware is an HC-SR04 ultrasonic sensor to see the cup, a PN532 NFC reader
+(I2C) to know whose cup it is, and a relay that switches the pump.
+
+A pour goes through a small state machine:
+
+```
+ IDLE --tag scanned--> SCANNED --cup placed--> CUP_CONFIRMED --500ms settle--> DISPENSING
+   ^                      |                                                        |
+   |                 10s, no cup                                               pour done
+   |                      v                                                        v
+   +------------------- IDLE <-------------cup removed------------------- AWAIT_REMOVAL
+```
+
+The scan always comes first. If nobody places a cup within 10 seconds the
+session is cancelled, and if the cup is lifted mid-pour the pump stops right
+away and the pour is recorded as aborted.
+
+Each job is its own FreeRTOS task, and they only talk through an event queue:
+
+| Task | Core | Priority | Job |
+|---|---|---|---|
+| `pump` | 1 | 10 | runs the relay for the requested time, with a hard 5 s ceiling |
+| `ctrl` | 1 | 8 | feeds events into the session state machine and acts on the result |
+| `sensor` | 1 | 5 | pings the HC-SR04 every 60 ms and filters the readings |
+| `nfc` | 1 | 4 | polls the PN532 for tags |
+| `uplink` | 0 | 3 | delivers pour records to the server (shares core 0 with Wi-Fi) |
+
+The pour path doesn't depend on the network. Wi-Fi and the uplink start last,
+sit on the other core, and only ever receive finished records, so a dead
+router can't stop or delay a pour.
+
+Ultrasonic readings are noisy, so the cup filter takes the median of the last
+5 readings and needs 3 in a row past a threshold before it changes its mind.
+There are two thresholds (near = cup present, far = cup gone) with a gap
+between them, so a cup sitting right at the edge doesn't flicker. No echo at
+all counts as "no cup", so the pump can't run blind.
+
+The state machine, the cup filter and the PN532 frame parser are plain C with
+no FreeRTOS or hardware calls in them, so they are unit tested on my laptop.
+
+## Pour events
+
+After every pour the device sends one `POUR_EVENT` frame with a 19-byte
+payload:
+
+```
+ 0          4         5             12        14      15         19
+ +----------+---------+-------------+---------+-------+----------+
+ | BOOT_ID  | UID_LEN |     UID     | POUR_MS | FLAGS |  AGE_MS  |
+ |   (4)    |   (1)   |     (7)     |   (2)   |  (1)  |   (4)    |
+ +----------+---------+-------------+---------+-------+----------+
+```
+
+- **BOOT_ID**: a random number the device picks at boot. The sequence number
+  restarts at 1 on every boot, so the server uses this to tell "seq 1 again"
+  (a duplicate) from "seq 1 of a new run", and forgets the old history when it
+  changes.
+- **UID_LEN / UID**: the NFC tag that was scanned (4 or 7 bytes, zero padded).
+- **POUR_MS**: how long the pump actually ran.
+- **FLAGS**: bit 0 = half shot, bit 1 = aborted.
+- **AGE_MS**: how long ago the pour ended, measured when the frame is sent.
+  The ESP32 has no wall clock, so it sends the age and the server works out
+  the time.
+
+Here is a real one from the ESP32 (192.168.2.5) to the server, 33 bytes: the
+14 bytes of framing plus the 19-byte record. Type `30`, seq `00000006`, len
+`0013`, then boot id `4aa0babf`, uid length `07`, the 7-byte UID, `01f3` =
+499 ms, flags `00`, age `00000000`, and the CRC.
+
+![POUR_EVENT frame in Wireshark](docs/milestone5_NetworkingPOUR_EVENT.png)
+
+And the server's ACK 1.5 ms later. It's 14 bytes, type `03`, no payload, and
+it carries the same seq `00000006` so the device knows which record got
+through:
+
+![ACK frame in Wireshark](docs/milestone5_NetworkingACKFrame.png)
+
+### Loss on real hardware
+
+The uplink uses the same `send_reliable()` from phase 3, unchanged. This is
+the server dropping 50% of its ACKs (`./server 0.5`) while I pour. On the
+ESP32, seq 10 needed 4 transmissions before it saw an ACK:
+
+![ESP32 log at 50% ACK loss](docs/milestone5_server_50Loss_ESP.png)
+
+The server for the same run. seq 10 arrives 4 times, is `NEW` once and
+`DUPLICATE` three times, so the pour is logged exactly once:
+
+![server at 50% ACK loss](docs/milestone5_server50Loss_server.png)
+
+### Store and forward
+
+If `send_reliable()` runs out of retries (server down, Wi-Fi gone) the record
+is not thrown away. The uplink task keeps it, waits, and tries again, doubling
+the wait from 1 s up to 30 s. Pours that finish in the meantime wait in a
+queue of 32.
+
+Here I killed the server and poured. seq 7 fails twice, then gets through once
+the server is back:
+
+![ESP32 retrying while the server is down](docs/milestone5_serveroff_to_pour.png)
+
+The server after the restart. The pour shows up as `NEW` with
+`20586 ms ago`, which is the `AGE_MS` field: the pour really did happen about
+20 seconds before it was delivered.
+
+![server receiving the delayed pour](docs/milestone5_serveroff_to_pourSERVERUP.png)
+
 ## Files
 
 | File | |
@@ -140,9 +258,19 @@ jitter.
 | `crc32.h/.cpp` | table-based CRC-32 |
 | `reliable.h/.cpp` | `send_reliable()` (stop-and-wait, backoff, jitter) and `lossy_sendto()` |
 | `dedupe.h/.cpp` | `DuplicateFilter`, last seq per peer -> NEW / DUPLICATE / STALE |
-| `server.cpp` | validates frames, pours on new DISPENSE_REQs, ACKs anything valid, PONGs PINGs |
+| `pour_record.h/.cpp` | encode/decode for the POUR_EVENT payload, shared by firmware and server |
+| `server.cpp` | validates frames, logs new POUR_EVENTs, pours on new DISPENSE_REQs, ACKs anything valid, PONGs PINGs |
 | `client.cpp` | sends N DISPENSE_REQs with `send_reliable()` and prints transmissions + RTT |
+| `fake_device.cpp` | pretends to be the ESP32 and sends POUR_EVENTs, for testing the server without hardware |
 | `test_frame.cpp` | unit tests |
+| `firmware/main/` | `app_main`, starts everything in order (relay off first) |
+| `firmware/components/relay`, `pump` | relay driver and the pump task |
+| `firmware/components/hcsr04` | HC-SR04 driver, cup filter, sensor task |
+| `firmware/components/pn532` | PN532 driver, frame parser, NFC task |
+| `firmware/components/session` | session state machine and the controller task |
+| `firmware/components/net` | Wi-Fi and the uplink task |
+| `firmware/components/proto` | builds the repo-root protocol files for the ESP32 |
+| `firmware/host_tests/` | firmware logic tests that run on a laptop |
 
 ## Building
 
@@ -198,6 +326,26 @@ echo "random garbage" | nc -u 127.0.0.1 9999
 # Rejected packet from 127.0.0.1:54321 (15 bytes): BAD_MAGIC
 ```
 
+### Firmware
+
+Needs ESP-IDF (I'm on v6.1) and an ESP32.
+
+```bash
+cd firmware
+idf.py menuconfig      # "Pourtocol" menu: Wi-Fi SSID, password, server IP and port
+idf.py -p /dev/cu.usbserial-XXXX flash monitor
+```
+
+The Wi-Fi settings land in `sdkconfig`, which is gitignored. Run `./server` on
+the machine whose IP you entered, and each pour prints a `POUR LOGGED` line.
+
+No hardware? `fake_device` sends the same frames through the same code:
+
+```bash
+./fake_device 127.0.0.1          # one pour
+./fake_device 127.0.0.1 5 0.4    # five pours, 40% of the frames dropped
+```
+
 ## Tests
 
 `make test` runs 49 checks: frame round trips (with and without a payload),
@@ -211,6 +359,14 @@ tries. CI runs them on every push.
 
 ![make test and server output](docs/phase2-server-and-tests.png)
 
+The firmware logic has its own tests that run on a laptop, no ESP32 needed:
+the cup filter, the PN532 frame parser, every transition of the session state
+machine, and the pour record encoding.
+
+```bash
+make -C firmware/host_tests test
+```
+
 ## Known issues / TODO
 
 - Stop-and-wait means one request in flight at a time. Fine for a pump, but
@@ -221,8 +377,14 @@ tries. CI runs them on every push.
   also never forgets peers, so the map grows with every new client port.
 - The client restarts at seq=1 every run. It gets away with it because the
   kernel hands it a new source port each time, so the server sees it as a new
-  peer. On the ESP32 the port will probably be fixed, so seq will need to be
-  persisted or randomized.
+  peer. The ESP32 solves this properly with the random `BOOT_ID` in each pour
+  record.
+- Unsent pour records live in RAM. If the device loses power while the server
+  is unreachable, those records are gone, and only 32 can wait at once.
+- The pour times and cup distance thresholds are not calibrated yet. The
+  499 ms pours in the screenshots are a placeholder, not a real shot.
+- CI only builds and tests the laptop side. The firmware host tests and the
+  ESP-IDF build are run by hand.
 - The CRC only catches corruption. It doesn't stop someone from forging a frame
   (there's no authentication).
 - IPv4 only, and the server is single-threaded.

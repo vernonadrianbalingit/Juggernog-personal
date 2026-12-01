@@ -4,8 +4,8 @@ namespace juggernog {
 
   uint64_t DuplicateFilter::key_for(const sockaddr_in& peer) { 
     //pack the 32 bit address and 16 bit port into one integer key. 
-    // convert out of network byte order first so the key is stable 
-    // disgregardding host endianness 
+    // flip them out of network byte order first so the key comes out the same 
+    // no matter what endianness the machine is 
 
     const uint64_t ip = static_cast<uint64_t>(ntohl(peer.sin_addr.s_addr));
     const uint64_t port = static_cast<uint64_t>(ntohs(peer.sin_port));
@@ -30,6 +30,10 @@ namespace juggernog {
 
     it->second = sequence;
     return Verdict::NEW;
+  }
+
+  void DuplicateFilter::forget(const sockaddr_in& peer) { 
+    last_seen_.erase(key_for(peer)); 
   }
 
   void DuplicateFilter::reset(){

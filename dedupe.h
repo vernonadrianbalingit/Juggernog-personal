@@ -23,8 +23,11 @@ namespace juggernog {
       STALE, //older than we processed already -> re ACK do not ACT  
     };
 
-    //Record and classify an incoming sequence number from "peer".
+    //takes a seq number that just came in from "peer", says if its new, and remembers it
     Verdict check(const sockaddr_in& peer, uint32_t sequence); 
+
+    //Forget one peer, Used when device boots and its SEQ starts at 1 
+    void forget(const sockaddr_in& peer);
 
     //Forget all peers, test hook
     void reset();

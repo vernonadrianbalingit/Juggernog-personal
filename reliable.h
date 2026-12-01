@@ -2,11 +2,11 @@
 reliable.h for stop and wait ARQ over UDP 
 
 
-send_reliable() transmits a frame and blocks until a frame with the same 
-seq number comes back, or the retry budget is exhausted 
+send_reliable() sends a frame and waits until a frame with the same 
+seq number comes back, or it runs out of retries 
 
-retransmission timeouts double after each failure (exponential backoff)
-with random jitter to avoid sync retry storms 
+the wait doubles after every miss (exponential backoff) and gets a little
+randomness added so a bunch of senders dont all retry at the same moment 
 */
 
 #pragma once
@@ -16,6 +16,7 @@ with random jitter to avoid sync retry storms
 #include <cstdint>
 #include <cstddef>
 #include <netinet/in.h> 
+#include <sys/socket.h> //sockaddr_in lives here on lwIP (esp32) 
 #include <sys/types.h>
 
 namespace juggernog {
@@ -24,7 +25,7 @@ struct RetryConfig {
   int max_retries = 5; //retransmitions after first send 
   int initial_timeout_ms = 200;
   int max_timeout_ms = 3200; //ceiling so wait doesn't get too big 
-  double jitter = 0.25;   //plus or minus: fraction applied to each timeout. 
+  double jitter = 0.25;   //each timeout gets moved up or down by up to this fraction 
 };
 
 struct SendStats { 
@@ -46,15 +47,15 @@ bool send_reliable(int sock,
 
 // --- Backoff math so tests can check them without sockets
 
-// Double 'current_ms', clamped to config.max_timeout_ms
+// doubles 'current_ms' but never goes past config.max_timeout_ms
 int next_timeout_ms(int current_ms, const RetryConfig& config);
 
-//Scale 'timeout_ms' with a random factgor in [1-jitter, 1_jitter]
+//multiplies 'timeout_ms' by a random number between 1-jitter and 1+jitter
 int apply_jitter(int timeout_ms, double jitter);
 
-// -- Fault Injection (test hook) ----
+// -- dropping packets on purpose, only for testing ----
 
-// Probability in [0,1] if an outbound datagram is discarded instead of sent, default 0 
+// chance from 0 to 1 that a packet going out gets thrown away instead of sent, default 0 
 void set_lossrate(double p);
 double loss_rate();
 

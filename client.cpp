@@ -29,13 +29,13 @@ int main(int argc, char** argv) {
     return 1;
   }
 
-  // Optional 2nd arg: drop this fraction of OUTBOUND requests on purpose
+  // 2nd arg if given: how much of my OUTGOING requests to drop on purpose
   if (argc > 2) {
     juggernog::set_lossrate(atof(argv[2]));
     printf("Simulating %.0f%% request loss\n", juggernog::loss_rate() * 100.0);
   }
 
-  // Optional 3rd arg: how many requests to send (default 1)
+  // 3rd arg if given: how many requests to send, 1 if left out
   const int count = (argc > 3) ? atoi(argv[3]) : 1;
 
   // Same socket() call as the server
@@ -78,8 +78,8 @@ int main(int argc, char** argv) {
     juggernog::SendStats stats{};
 
     printf("--- seq=%u ---\n", req.sequence);
-    // Replaces the old sendto + blocking recvfrom: sends, waits with a
-    // timeout, retransmits with backoff until ACKed or out of retries
+    // this replaced the old sendto + recvfrom that waited forever. it sends,
+    // waits a bit, and resends with longer waits until its ACKed or out of retries
     const bool ok = juggernog::send_reliable(sock, req, server_addr, cfg,
                                              reply, stats);
 
