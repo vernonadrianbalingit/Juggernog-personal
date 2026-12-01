@@ -19,23 +19,23 @@ int main(void) {
 
   //needs 3 near readings in a row to say present, 2 isnt enough
   cup_filter_init(&f);
-  CHECK(cup_filter_update(&f, true, 5.0f) == CUP_NO_CHANGE);
-  CHECK(cup_filter_update(&f, true, 5.0f) == CUP_NO_CHANGE);
-  CHECK(cup_filter_update(&f, true, 5.0f) == CUP_BECAME_PRESENT);
+  CHECK(cup_filter_update(&f, true, 3.0f) == CUP_NO_CHANGE);
+  CHECK(cup_filter_update(&f, true, 3.0f) == CUP_NO_CHANGE);
+  CHECK(cup_filter_update(&f, true, 3.0f) == CUP_BECAME_PRESENT);
   CHECK(f.present);
 
   //only reports the change once, not every reading after
-  CHECK(cup_filter_update(&f, true, 5.0f) == CUP_NO_CHANGE);
+  CHECK(cup_filter_update(&f, true, 3.0f) == CUP_NO_CHANGE);
 
   //one wild reading cant move the median so the cup stays
   CHECK(cup_filter_update(&f, true, 300.0f) == CUP_NO_CHANGE);
   CHECK(f.present);
-  CHECK(cup_filter_median(&f) == 5.0f);
+  CHECK(cup_filter_median(&f) == 3.0f);
 
-  //in between the thresholds (8 to 12 cm) nothing changes, thats the hysteresis
+  //in between the thresholds (5 to 9 cm) nothing changes, thats the hysteresis
   cup_filter_init(&f);
-  feed(&f, 5.0f, 5);
-  CHECK(feed(&f, 10.0f, 10) == CUP_NO_CHANGE);
+  feed(&f, 3.0f, 5);
+  CHECK(feed(&f, 7.0f, 10) == CUP_NO_CHANGE);
   CHECK(f.present);
 
   //cup pulled away: far readings take over the median, then 3 in a row = gone
@@ -44,7 +44,7 @@ int main(void) {
 
   //no echo counts as no cup after 3 misses, fail safe so the pump cant run blind
   cup_filter_init(&f);
-  feed(&f, 5.0f, 5);
+  feed(&f, 3.0f, 5);
   CHECK(cup_filter_update(&f, false, 0) == CUP_NO_CHANGE);
   CHECK(cup_filter_update(&f, false, 0) == CUP_NO_CHANGE);
   CHECK(cup_filter_update(&f, false, 0) == CUP_BECAME_GONE);
