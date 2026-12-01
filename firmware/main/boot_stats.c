@@ -5,12 +5,11 @@
 
 static const char *TAG = "boot";
 
-// RTC_NOINIT memory is not cleared by a reset, only by losing power
+//RTC_NOINIT memory survives a reset, only losing power clears it
 static RTC_NOINIT_ATTR uint32_t s_brownouts;
 
-static const char *reset_reason_str(esp_reset_reason_t r)
-{
-    switch (r) {
+static const char *reset_reason_str(esp_reset_reason_t r) {
+  switch (r) {
     case ESP_RST_POWERON:   return "POWERON";
     case ESP_RST_SW:        return "SW";
     case ESP_RST_PANIC:     return "PANIC";
@@ -21,22 +20,20 @@ static const char *reset_reason_str(esp_reset_reason_t r)
     case ESP_RST_BROWNOUT:  return "BROWNOUT";
     case ESP_RST_UNKNOWN:   return "UNKNOWN";
     default:                return "OTHER";
-    }
+  }
 }
 
-void boot_stats_log(void)
-{
-    esp_reset_reason_t r = esp_reset_reason();
-    if (r == ESP_RST_POWERON) {
-        s_brownouts = 0;                // the memory will hold garbage after power-up
-    } else if (r == ESP_RST_BROWNOUT) {
-        s_brownouts++;
-    }
-    ESP_LOGW(TAG, "reset reason: %s, brownouts since power-on: %u",
-             reset_reason_str(r), (unsigned)s_brownouts);
+void boot_stats_log(void) {
+  esp_reset_reason_t r = esp_reset_reason();
+  if (r == ESP_RST_POWERON) {
+    s_brownouts = 0;   //the memory is garbage after a real power up, so start fresh
+  } else if (r == ESP_RST_BROWNOUT) {
+    s_brownouts++;
+  }
+  ESP_LOGW(TAG, "reset reason: %s, brownouts since power-on: %u",
+           reset_reason_str(r), (unsigned)s_brownouts);
 }
 
-uint32_t boot_stats_brownouts(void)
-{
-    return s_brownouts;
+uint32_t boot_stats_brownouts(void) {
+  return s_brownouts;
 }
