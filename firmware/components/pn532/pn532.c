@@ -7,7 +7,7 @@
 #include "board.h"
 #include "pn532_frame.h"
 
-#define PN532_ADDR            0x24    //7 bit i2c address
+#define PN532_ADDR            0x24    //the i2c address, 7 bit form
 #define PN532_I2C_HZ          100000
 #define I2C_XFER_TIMEOUT_MS   100
 #define ACK_TIMEOUT_MS        100
@@ -44,7 +44,7 @@ static esp_err_t pn532_command(const uint8_t *cmd, uint8_t n,
                                int timeout_ms) {
   static const uint8_t ACK[6] = { 0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00 };
   uint8_t tx[PN532_MAX_DATA + PN532_FRAME_OVERHEAD];
-  uint8_t rx[1 + PN532_MAX_DATA + PN532_FRAME_OVERHEAD];   //status byte + frame
+  uint8_t rx[1 + PN532_MAX_DATA + PN532_FRAME_OVERHEAD];   //1 status byte and then the frame
 
   size_t tx_len = pn532_build_frame(tx, cmd, n);
   if (tx_len == 0) {
@@ -98,7 +98,7 @@ esp_err_t pn532_firmware_version(uint8_t *ic, uint8_t *ver, uint8_t *rev) {
   if (n < 4) {
     return ESP_ERR_INVALID_RESPONSE;
   }
-  *ic  = resp[0];   //0x32 for a PN532
+  *ic  = resp[0];   //a PN532 says 0x32 here
   *ver = resp[1];
   *rev = resp[2];
   return ESP_OK;
@@ -133,28 +133,34 @@ esp_err_t pn532_read_uid(uint8_t *uid, uint8_t *uid_len, bool *found) {
 }
 
 esp_err_t pn532_init(void) {
-  const i2c_master_bus_config_t bus_cfg = {
-    .i2c_port          = I2C_NUM_0,
-    .sda_io_num        = PIN_I2C_SDA,
-    .scl_io_num        = PIN_I2C_SCL,
-    .clk_source        = I2C_CLK_SRC_DEFAULT,
-    .glitch_ignore_cnt = 7,
-    .flags.enable_internal_pullup = true,   //the module has its own pullups too
-  };
-  esp_err_t err = i2c_new_master_bus(&bus_cfg, &s_bus);
-  if (err != ESP_OK) {
-    return err;
-  }
+  esp_err_t err;
 
-  const i2c_device_config_t dev_cfg = {
-    .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-    .device_address  = PN532_ADDR,
-    .scl_speed_hz    = PN532_I2C_HZ,
-    .scl_wait_us     = 20000,   //the PN532 stretches the clock, give it time
-  };
-  err = i2c_master_bus_add_device(s_bus, &dev_cfg, &s_dev);
-  if (err != ESP_OK) {
-    return err;
+  //the bus and device only get created once. nfc_task calls this again on every
+  //retry, and i2c_new_master_bus fails with "already acquired" the second time
+  if (s_bus == NULL) {
+    const i2c_master_bus_config_t bus_cfg = {
+      .i2c_port          = I2C_NUM_0,
+      .sda_io_num        = PIN_I2C_SDA,
+      .scl_io_num        = PIN_I2C_SCL,
+      .clk_source        = I2C_CLK_SRC_DEFAULT,
+      .glitch_ignore_cnt = 7,
+      .flags.enable_internal_pullup = true,   //the module has its own pullups too
+    };
+    err = i2c_new_master_bus(&bus_cfg, &s_bus);
+    if (err != ESP_OK) {
+      return err;
+    }
+
+    const i2c_device_config_t dev_cfg = {
+      .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+      .device_address  = PN532_ADDR,
+      .scl_speed_hz    = PN532_I2C_HZ,
+      .scl_wait_us     = 20000,   //the PN532 stretches the clock, give it time
+    };
+    err = i2c_master_bus_add_device(s_bus, &dev_cfg, &s_dev);
+    if (err != ESP_OK) {
+      return err;
+    }
   }
 
   //step 1: is anything even answering at 0x24?
@@ -183,7 +189,7 @@ esp_err_t pn532_init(void) {
   uint8_t resp[4];
   uint8_t n = 0;
 
-  //step 3: SAMConfiguration, normal mode, no timeout, no IRQ pin
+  //step 3: SAMConfiguration. normal mode, and im not using the timeout or the IRQ pin
   const uint8_t sam[] = { CMD_SAM_CONFIG, 0x01, 0x14, 0x00 };
   err = pn532_command(sam, sizeof sam, resp, sizeof resp, &n, 100);
   if (err != ESP_OK) {

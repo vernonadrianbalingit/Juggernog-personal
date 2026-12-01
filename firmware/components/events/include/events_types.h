@@ -9,24 +9,24 @@
 
 typedef enum {
   EVT_BUTTON_POUR, //pour button pressed
-  EVT_BUTTON_HALF, //half-shot button pressed
-  EVT_CUP_PRESENT, //sensor task: a cup arrived 
-  EVT_CUP_GONE, //sensor task: the cup left 
-  EVT_TAG, //NFC task: a new tag was scanned (uid, uid_lenset)
-  EVT_POUR_DONE, //pump task: pour ran its full time (ms set) 
-  EVT_POUR_ABORTED, //pump task: pour was cut short (ms set) 
-  EVT_TIMEOUTT, //made up by the controller when a wait expires
+  EVT_BUTTON_HALF, //half button pressed, toggles the size
+  EVT_CUP_PRESENT, //from the sensor task, a cup just showed up 
+  EVT_CUP_GONE, //from the sensor task, the cup is gone 
+  EVT_TAG, //from the NFC task, a tag i havent seen yet got scanned (fills uid and uid_len)
+  EVT_POUR_DONE, //from the pump task, the pour finished on its own (fills ms) 
+  EVT_POUR_ABORTED, //from the pump task, the pour got stopped early (fills ms) 
+  EVT_TIMEOUT, //not a real input, the controller makes this one when its wait runs out
 } evt_type_t;
 
 typedef struct { 
   evt_type_t type;
   int64_t t_us; //esp_timer_get_time() when it happend
-  uint32_t ms; //EVT_POUR_* how long the pump really ran 
-  uint8_t uid[UID_MAX_LEN]; //EVT_TAG only 
-  uint8_t uid_len; //EVT_TAG only: 4 or 7 
+  uint32_t ms; //for EVT_POUR_*, how long the pump was actually on 
+  uint8_t uid[UID_MAX_LEN]; //only used by EVT_TAG 
+  uint8_t uid_len; //only used by EVT_TAG, its 4 or 7 
 } event_t;
 
-//WHat the UI task can show or play 
+//the cues the UI task knows how to show or play 
 typedef enum { 
   CUE_SCANNED,
   CUE_CANCELLED,
@@ -36,7 +36,7 @@ typedef enum {
   CUE_ERROR,
 }cue_t;
 
-//One finished pour, handed to the uplink task for logging 
+//one pour thats done, this is what gets passed to the uplink task to log 
 typedef struct { 
   uint8_t uid[UID_MAX_LEN];
   uint8_t uid_len;
