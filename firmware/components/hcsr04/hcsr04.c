@@ -57,7 +57,7 @@ bool hcsr04_read_cm(float *cm) {
   xTaskNotifyStateClear(NULL); //forget a late echo from last time 
 
   gpio_set_level(PIN_TRIG, 1);
-  esp_rom_delay_us(10); //busy-wait: far shorter than a tick 
+  esp_rom_delay_us(10); //spin right here, 10 us is way shorter than a tick 
   gpio_set_level(PIN_TRIG, 0);
 
   if (xTaskNotifyWait(0, UINT32_MAX, &width_us, pdMS_TO_TICKS(ECHO_TIMEOUT_MS)) 

@@ -1,6 +1,7 @@
 # Build artifacts
 server
 client
+fake_device
 test_frame
 *.o
 *.tmp

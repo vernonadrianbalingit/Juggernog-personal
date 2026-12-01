@@ -4,7 +4,7 @@
 #include <chrono>
 #include <cerrno>
 #include <random>
-#include <poll.h>
+#include <sys/poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -96,7 +96,7 @@ bool send_reliable(int sock,
 
     //inner loop: keep waiting until the deadline. 
     //may wake for packets that are not the ACK we want (junk, stale)
-    //those cannot consume the whole timeout 
+    //those dont get to restart the wait, the deadline stays where it was 
 
     for(;;) { 
       const Clock::time_point now = Clock::now();

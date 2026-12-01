@@ -40,6 +40,7 @@ enum class MsgType : uint8_t {
   DISPENSE_ACK = 0x11,
   STATUS_REQ = 0x20,
   STATUS_RES = 0x21,
+  POUR_EVENT = 0x30, //Phase 5: device to server one finished pour 
 };
 // Outcomes of parsing a frame
 enum class ParseResult {

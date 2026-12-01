@@ -1,0 +1,23 @@
+menu "Pourtocol"
+
+    config POUR_WIFI_SSID
+        string "Wi-Fi SSID"
+        default ""
+        help
+            2.4 GHz network name. Stored in sdkconfig, which is gitignored.
+
+    config POUR_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+
+    config POUR_SERVER_IP
+        string "Server IPv4 address"
+        default "192.168.1.10"
+        help
+            Address of the Mac running ./server.
+
+    config POUR_SERVER_PORT
+        int "Server UDP port"
+        default 9999
+
+endmenu

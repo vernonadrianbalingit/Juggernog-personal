@@ -10,6 +10,8 @@
 #include "pn532.h"
 #include "pump.h"
 #include "relay.h"
+#include "uplink.h"
+#include "wifi.h"
 
 static void blink_task(void *arg) {
   gpio_reset_pin(PIN_LED_STATUS);
@@ -32,7 +34,17 @@ void app_main(void) {
   buttons_init();         //this one sets up the GPIO ISR service too
   sensor_task_start();
   nfc_task_start();       //retries on its own until the PN532 answers
-  controller_start(NULL); //no UI or uplink hooks yet, those come in M5 and M6
+
+  //Pour path above works without the network. wifi and uplink come after on core 0
+  //and only receive records
+  wifi_start();
+  uplink_start();
+
+  static const controller_hooks_t hooks = {
+    .log = uplink_log,
+  };
+
+  controller_start(&hooks); 
 
   xTaskCreatePinnedToCore(blink_task, "blink", 2048, NULL, 1, NULL, 1);
 }

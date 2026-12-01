@@ -123,8 +123,8 @@ void test_reliable_retransmits_until_acked() {
 
   constexpr int DROPS = 2; //ignore the first 2, ACK the third. 
 
-  // Responder thread: plays the "other machine". Stays silent for the first
-  // DROPS requests (simulated loss), then ACKs the next one.
+  // Responder thread: pretends to be the other machine. says nothing for the
+  // first DROPS requests (thats the fake loss), then ACKs the next one
   std::thread responder([srv]() {
     for (int i = 0; i < DROPS + 1; ++i) {
       uint8_t buf[2048];
@@ -134,7 +134,7 @@ void test_reliable_retransmits_until_acked() {
       const ssize_t n = recvfrom(srv, buf, sizeof(buf), 0,
                                  reinterpret_cast<sockaddr*>(&from), &from_len);
       if (n < 0) return;
-      if (i < DROPS) continue;  // deliberate silence -> sender must retransmit
+      if (i < DROPS) continue;  // stay quiet on purpose -> sender has to resend
 
       Frame req{};
       if (parse(buf, static_cast<size_t>(n), req) != ParseResult::OK) return;
@@ -149,8 +149,8 @@ void test_reliable_retransmits_until_acked() {
     }
   });
 
-  // Client side: never bound, so the kernel gives it an ephemeral port on
-  // the first send.
+  // Client side: i never bind it, so the kernel hands it a random port on
+  // the first send
   const int cli = socket(AF_INET, SOCK_DGRAM, 0);
   check(cli >= 0, "retransmit test: client socket created");
 
@@ -161,7 +161,7 @@ void test_reliable_retransmits_until_acked() {
 
   RetryConfig cfg;
   cfg.initial_timeout_ms = 50;  // keep the test fast
-  cfg.jitter = 0.0;             // deterministic timing
+  cfg.jitter = 0.0;             // no randomness so the timing is the same every run
   cfg.max_retries = 5;
 
   Frame reply{};
@@ -174,7 +174,7 @@ void test_reliable_retransmits_until_acked() {
   check(stats.acked, "retransmit test: stats report acked");
   check(reply.sequence == 7, "retransmit test: reply echoes seq 7");
   check(reply.type == MsgType::ACK, "retransmit test: reply is an ACK");
-  // Karn/Partridge: an ACK after a retransmission is ambiguous, so no RTT sample
+  // Karn/Partridge: after a resend i cant tell which send the ACK is for, so no RTT sample
   check(stats.rtt_ms == -1, "retransmit test: no RTT sample after retransmit");
 
   responder.join();  // wait for the responder before closing its socket
@@ -183,7 +183,7 @@ void test_reliable_retransmits_until_acked() {
 }
 
 void test_reliable_gives_up_when_peer_is_silent() {
-  // Bound socket that nobody ever reads from: every request goes unanswered.
+  // a bound socket nobody ever reads from, so every request gets no answer
   const int srv = socket(AF_INET, SOCK_DGRAM, 0);
   check(srv >= 0, "give-up test: silent socket created");
 
@@ -209,7 +209,7 @@ void test_reliable_gives_up_when_peer_is_silent() {
   RetryConfig cfg;
   cfg.initial_timeout_ms = 10;  // 10 + 20 + 40 + 40 = ~110ms total
   cfg.max_timeout_ms = 40;
-  cfg.jitter = 0.0;             // deterministic timing
+  cfg.jitter = 0.0;             // no randomness so the timing is the same every run
   cfg.max_retries = 3;
 
   Frame reply{};
@@ -302,8 +302,8 @@ int main() {
     check(parse(wire.data(), wire.size(), out) == ParseResult::BAD_CRC,
           "corrupted CRC rejected");
   }
-  // CRC-32 known-answer test: "123456789" -> 0xCBF43926 (IEEE 802.3 check
-  // value).
+  // CRC-32 of "123456789" should be 0xCBF43926, thats the standard check
+  // value everyone tests against
   {
     const uint8_t msg[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
     check(crc32(msg, sizeof(msg)) == 0xCBF43926u, "crc32 known answer");
