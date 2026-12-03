@@ -3,8 +3,8 @@
 #include <stdint.h> 
 
 #define POUR_MAX_MS 5000 //hard ceiling
-#define POUR_FULL_MS 750 //replace with calibrated time for fulll shot 
-#define POUR_HALF_MS 500 //half shot 
+#define POUR_FULL_MS 1500 //replace with calibrated time for fulll shot 
+#define POUR_HALF_MS 1000 //half shot 
 
 void pump_init(void); //call after relay_init() and events_init()
 bool pump_request(uint32_t ms); //false if a pour is already queued or running 

@@ -22,7 +22,9 @@ those exact same `.cpp` files, so there is only one copy of the wire code.
   - [x] M3: cup identity with a PN532 NFC reader
   - [x] M4: session state machine
   - [x] M5: Wi-Fi and pour events over Pourtocol, with store and forward
-- [ ] Calibrate pour times and mount everything in the case
+  - [ ] M6: feedback (LEDs and buzzer) and OTA updates
+- [x] Circuit mounted in the case, cup thresholds and pour times calibrated
+- [ ] Website: accounts, a leaderboard, and a cutoff (see [What's next](#whats-next))
 
 ## Why UDP and not TCP?
 
@@ -179,6 +181,11 @@ There are two thresholds (near = cup present, far = cup gone) with a gap
 between them, so a cup sitting right at the edge doesn't flicker. No echo at
 all counts as "no cup", so the pump can't run blind.
 
+The circuit now lives inside the case, and everything was tuned there. With
+the sensor mounted where it will stay, closer than 5 cm means a cup is there
+and farther than 9 cm means it's gone. The pour times were measured against a
+real shot: the pump runs 1.5 s for a full shot and 1 s for a half.
+
 The state machine, the cup filter and the PN532 frame parser are plain C with
 no FreeRTOS or hardware calls in them, so they are unit tested on my laptop.
 
@@ -249,6 +256,28 @@ The server after the restart. The pour shows up as `NEW` with
 20 seconds before it was delivered.
 
 ![server receiving the delayed pour](docs/milestone5_serveroff_to_pourSERVERUP.png)
+
+## What's next
+
+Right now the server only knows that a tag UID poured. The next step is to
+make that mean something to the people using it.
+
+1. **Cutoff (the most important one).** If someone has "hydrated too much",
+   the machine refuses to pour for their tag. There are two limits per
+   person: a maximum number of shots in total, and a maximum per hour. This is
+   the first time the server gets a say in a pour. Until now the device
+   decides everything on its own and only reports afterwards, so this needs a
+   new request/reply in Pourtocol.
+   - If the device can't reach the server, it pours anyway and reports the
+     pour once it reconnects. A bad connection never stops the machine.
+   - A tag that isn't linked to an account still pours.
+2. **Accounts.** A website where people sign up on their phone. To link a cup
+   they hit sync and then have 15 seconds to scan its tag on the machine.
+   After that a pour belongs to a person instead of a UID.
+3. **Leaderboard.** Built from the pour records the server already receives.
+4. **OTA updates.** Flash new firmware over Wi-Fi, now that the board is
+   closed up inside the case. A pour and an update must never run at the same
+   time.
 
 ## Files
 
@@ -381,8 +410,14 @@ make -C firmware/host_tests test
   record.
 - Unsent pour records live in RAM. If the device loses power while the server
   is unreachable, those records are gone, and only 32 can wait at once.
-- The pour times and cup distance thresholds are not calibrated yet. The
-  499 ms pours in the screenshots are a placeholder, not a real shot.
+- The 499 ms pours in the screenshots are from before the pour times were
+  calibrated. A real full shot is 1.5 s.
+- The cup thresholds only hold for where the sensor sits in the case now. If
+  the mount moves they have to be measured again.
+- The server prints pour records and keeps nothing. There is no database yet,
+  and a tag UID isn't tied to a person.
+- Anyone holding a tag can pour as often as they want. Nothing can refuse a
+  pour yet.
 - CI only builds and tests the laptop side. The firmware host tests and the
   ESP-IDF build are run by hand.
 - The CRC only catches corruption. It doesn't stop someone from forging a frame
