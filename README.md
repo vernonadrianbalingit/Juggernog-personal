@@ -14,6 +14,8 @@ top of UDP in C++20. There are no networking libraries, just sockets. I built
 the protocol on my laptop first (phases 1-3), and the ESP32 firmware compiles
 those exact same `.cpp` files, so there is only one copy of the wire code.
 
+![system diagram](docs/system-diagram.png)
+
 ## Progress
 
 - [x] Phase 1: UDP echo server/client
@@ -153,6 +155,10 @@ hardware is an HC-SR04 ultrasonic sensor to see the cup, a PN532 NFC reader
 and a buzzer so you can tell what it's doing. The pump runs on its own
 battery, so the relay contact is the only thing connecting it to the ESP32
 side.
+
+Here's the circuit on the bench, before it went into the case:
+
+![the circuit outside the case](docs/circuit.jpg)
 
 A pour goes through a small state machine:
 
