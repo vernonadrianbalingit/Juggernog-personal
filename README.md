@@ -149,7 +149,10 @@ jitter.
 
 The firmware runs on an ESP32 (WROOM-32) with ESP-IDF and FreeRTOS. The
 hardware is an HC-SR04 ultrasonic sensor to see the cup, a PN532 NFC reader
-(I2C) to know whose cup it is, and a relay that switches the pump.
+(I2C) to know whose cup it is, a relay that switches the pump, and two LEDs
+and a buzzer so you can tell what it's doing. The pump runs on its own
+battery, so the relay contact is the only thing connecting it to the ESP32
+side.
 
 A pour goes through a small state machine:
 
@@ -175,6 +178,16 @@ Each job is its own FreeRTOS task, and they only talk through an event queue:
 | `nfc` | 1 | 4 | polls the PN532 for tags |
 | `uplink` | 0 | 3 | delivers pour records to the server (shares core 0 with Wi-Fi) |
 | `ui` | 1 | 2 | drives the LEDs and plays the buzzer jingles, lowest priority so it can't delay the pump |
+
+The LEDs and buzzer are the feedback. The yellow LED is solid once a tag is
+scanned and blinks while the pump runs. The red LED comes on when a session
+is cancelled or a pour is aborted. Each of those also gets a short jingle,
+going up for a good pour and going down for a bad one. The buzzer is a
+passive piezo, so the pitch is just the frequency of a PWM square wave.
+
+The controller never waits on any of this. It drops a cue into the `ui`
+task's queue and moves on, and if that queue is full the cue is dropped. The
+`ui` task also has the lowest priority, so a jingle can't hold up the pump.
 
 The pour path doesn't depend on the network. Wi-Fi and the uplink start last,
 sit on the other core, and only ever receive finished records, so a dead
