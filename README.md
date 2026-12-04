@@ -6,6 +6,9 @@ Juggernog is a networked drink dispenser I'm building on an ESP32. Tap an NFC
 tag, put a cup under the spout, and it pours. Every pour is then reported over
 Wi-Fi to a server on my laptop.
 
+Here's a [45 second demo video](https://youtu.be/K2DlIMISz1o) of a pour, the
+circuit and the case.
+
 The device and server talk using Pourtocol, a small binary protocol I wrote on
 top of UDP in C++20. There are no networking libraries, just sockets. I built
 the protocol on my laptop first (phases 1-3), and the ESP32 firmware compiles
