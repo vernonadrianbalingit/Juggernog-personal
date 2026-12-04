@@ -4,9 +4,9 @@
 
 //LED and BUZZERS
 #define PIN_LED_STATUS 2 //onboard led
-#define PIN_LED_B 13 // scanned LED 
-#define PIN_LED_C 14 // "Pouring / done" LED
-#define PIN_BUZZER 25 
+#define PIN_LED_YELLOW 27 //session going: solid = scanned, blinking = pouring
+#define PIN_LED_RED 14 //something went wrong: cancelled or aborted
+#define PIN_BUZZER 25 //passive piezo, needs a square wave to make sound
 
 //Buttons, wired button -> GND, internal pull up on 
 #define PIN_BTN_POUR 4 

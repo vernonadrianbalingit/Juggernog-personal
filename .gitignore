@@ -28,3 +28,9 @@ firmware/build/
 firmware/sdkconfig
 firmware/sdkconfig.old
 firmware/host_tests/build/
+
+# Diagram drafts, not for the repo
+docs/system-overview.svg
+docs/system-overview.png
+docs/wiring.svg
+docs/wiring.png

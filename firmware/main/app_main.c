@@ -10,6 +10,7 @@
 #include "pn532.h"
 #include "pump.h"
 #include "relay.h"
+#include "ui.h"
 #include "uplink.h"
 #include "wifi.h"
 
@@ -40,7 +41,10 @@ void app_main(void) {
   wifi_start();
   uplink_start();
 
+  ui_start();             //leds and buzzer, has to exist before the controller sends a cue
+
   static const controller_hooks_t hooks = {
+    .cue = ui_cue,
     .log = uplink_log,
   };
 
