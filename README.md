@@ -25,7 +25,8 @@ those exact same `.cpp` files, so there is only one copy of the wire code.
   - [x] M3: cup identity with a PN532 NFC reader
   - [x] M4: session state machine
   - [x] M5: Wi-Fi and pour events over Pourtocol, with store and forward
-  - [ ] M6: feedback (LEDs and buzzer) and OTA updates
+  - [x] M6: feedback (LEDs and buzzer)
+  - [ ] OTA updates
 - [x] Circuit mounted in the case, cup thresholds and pour times calibrated
 - [ ] Website: accounts, a leaderboard, and a cutoff (see [What's next](#whats-next))
 
@@ -173,6 +174,7 @@ Each job is its own FreeRTOS task, and they only talk through an event queue:
 | `sensor` | 1 | 5 | pings the HC-SR04 every 60 ms and filters the readings |
 | `nfc` | 1 | 4 | polls the PN532 for tags |
 | `uplink` | 0 | 3 | delivers pour records to the server (shares core 0 with Wi-Fi) |
+| `ui` | 1 | 2 | drives the LEDs and plays the buzzer jingles, lowest priority so it can't delay the pump |
 
 The pour path doesn't depend on the network. Wi-Fi and the uplink start last,
 sit on the other core, and only ever receive finished records, so a dead
@@ -301,6 +303,7 @@ make that mean something to the people using it.
 | `firmware/components/pn532` | PN532 driver, frame parser, NFC task |
 | `firmware/components/session` | session state machine and the controller task |
 | `firmware/components/net` | Wi-Fi and the uplink task |
+| `firmware/components/ui` | LEDs and buzzer task |
 | `firmware/components/proto` | builds the repo-root protocol files for the ESP32 |
 | `firmware/host_tests/` | firmware logic tests that run on a laptop |
 
